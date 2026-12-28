@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>Whiteboard</title>
+<style>
+@font-face{font-family:"Patrick Hand";src:url(fonts/patrick-hand-latin-400-normal.woff2)}
+*{margin:0;box-sizing:border-box}html,body{width:1920px;height:1080px;overflow:hidden}
+#board{position:absolute;inset:0}
+svg#svg{position:absolute;inset:0;width:1920px;height:1080px}
+text{font-family:var(--hand,"Ink Free"),"Patrick Hand","Segoe Print",cursive}.label{font-family:"Segoe UI",system-ui,sans-serif;font-weight:500}
+</style></head><body><div id="board"></div>
+<svg id="svg" viewBox="0 0 1920 1080"><defs id="defs"></defs><g id="cam"></g><g id="hand"><image href="hand.png" x="-235" y="-482" width="2101" height="2350"/></g></svg>
+<script src="../brand.js"></script>
+<script>
+const main = window.BRAND?.colors?.main ?? "#8145b5", mix = (p) => `color-mix(in srgb, ${main} ${p}%, white)`;
+document.getElementById("board").style.background = `radial-gradient(1400px 900px at 50% 40%, #fff 0%, ${mix(4)} 70%, ${mix(13)} 100%)`;
+if (window.BRAND?.font) document.documentElement.style.setProperty("--hand", `"${window.BRAND.font}"`);
+</script>
+<script src="art.js"></script><script src="draw.js"></script><script src="qr.js"></script><script src="board.js"></script><script src="sets.js"></script><script src="../scenes.js"></script><script src="engine.js"></script>
+</body></html>

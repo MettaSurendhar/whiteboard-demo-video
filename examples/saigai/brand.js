@@ -1,0 +1,1 @@
+window.BRAND = { name: "Saigai", url: "https://saigai.onrender.com", colors: { ink: "#2a1640", main: "#8145b5", soft: "#c4a1e1", pale: "#efe4f8", second: "#2c7f8c", accent: "#e0a030", good: "#2f8f6a" } };

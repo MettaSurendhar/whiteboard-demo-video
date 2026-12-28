@@ -1,0 +1,42 @@
+// node kit/record.mjs <tour>   plays tours/<tour>.mjs in the real app and saves footage/<tour>.mp4 (with a moving pointer and click ripples).
+// Only record apps you own: for the recording, the app is shown inside a frame and its "no framing" headers are ignored.
+import { open, wait } from "./browser.mjs"; import { ROOT, run } from "./project.mjs"; import { mkdirSync, rmSync, writeFileSync } from "node:fs"; import path from "node:path"; import { pathToFileURL } from "node:url";
+const name = process.argv[2], tour = (await import(pathToFileURL(path.join(ROOT, "tours", `${name}.mjs`)).href)).default;
+const VIEW = { laptop: [1440, 844, 1.25], phone: [390, 846, 1.25] }[tour.view ?? "laptop"], [w, h, s] = VIEW, W = 2 * Math.round((w * s) / 2), H = 2 * Math.round((h * s) / 2), home = new URL(tour.url), media = tour.camera || tour.microphone;
+const page = `<!doctype html><meta charset=utf-8><style>*{margin:0}html,body{width:1920px;height:1080px;overflow:hidden;background:#fff}iframe{position:absolute;border:0;width:${w}px;height:${h}px;transform:scale(${s});transform-origin:0 0}
+#c{position:absolute;z-index:9;width:36px;opacity:0;transition:transform var(--ms,800ms) cubic-bezier(.65,0,.35,1),opacity .3s;filter:drop-shadow(0 4px 6px rgba(0,0,0,.35))}
+.r{position:absolute;z-index:8;width:18px;height:18px;margin:-9px;border-radius:50%;border:3px solid #555;background:rgba(90,90,90,.25);animation:r .65s ease-out forwards}@keyframes r{to{transform:scale(4);opacity:0}}
+#s{position:absolute;z-index:7;border-radius:16px;opacity:0;transition:all .7s cubic-bezier(.65,0,.35,1);box-shadow:0 0 0 4000px rgba(20,14,30,.5)}</style><iframe id=f allow="camera;microphone;autoplay"></iframe><div id=s></div>
+<svg id=c viewBox="0 0 24 24"><path d="M4 2l15 11-6.6 1.2L16 22l-3 1.3-3.6-7.7L4 20z" fill="#fff" stroke="#1b1520" stroke-width="1.6" stroke-linejoin="round"/></svg><script>
+const f=document.getElementById("f"),c=document.getElementById("c"),sp=document.getElementById("s"),Z=${s},nap=(ms)=>new Promise(r=>setTimeout(r,ms));
+function find(q){const d=f.contentDocument,seen=e=>e.getClientRects().length>0;try{const e=[...d.querySelectorAll(q)].find(seen);if(e)return e}catch{}
+ const same=e=>e.getAttribute("aria-label")===q||e.getAttribute("placeholder")===q||e.textContent.trim()===q,A=[...d.querySelectorAll("button,a,[role=tab],[role=switch],[role=button],textarea,input,select,label")].filter(seen),B=[...d.querySelectorAll("h1,h2,h3,li,section,article,aside,p,span,div")].filter(seen);
+ return A.find(same)??A.find(e=>e.textContent.trim().startsWith(q))??B.find(same)}
+const box=e=>{const r=e.getBoundingClientRect();return{x:r.left*Z,y:r.top*Z,w:r.width*Z,h:r.height*Z}};
+async function until(q,ms=15000){for(let t=0;t<ms;t+=100){const e=find(q);if(e)return e;await nap(100)}throw new Error("not found on the page: "+q)}
+async function moveTo(q,ms){const e=await until(q);e.scrollIntoView({block:"nearest",behavior:"smooth"});await nap(350);const b=box(e),x=b.x+Math.min(b.w/2,70),y=b.y+b.h*.55;c.style.opacity=1;document.body.style.setProperty("--ms",ms+"ms");c.style.transform="translate("+(x-6)+"px,"+(y-3)+"px)";await nap(ms+120);return[e,x,y]}
+async function click(q,ms=850){const[e,x,y]=await moveTo(q,ms),r=document.createElement("div");r.className="r";r.style.left=x+"px";r.style.top=y+"px";document.body.append(r);setTimeout(()=>r.remove(),700);await nap(160);e.focus?.();e.click()}
+async function type(q,text,ms=55){await click(q);const e=await until(q),W=f.contentWindow,P=e.tagName==="TEXTAREA"?W.HTMLTextAreaElement:W.HTMLInputElement,set=Object.getOwnPropertyDescriptor(P.prototype,"value").set;for(let i=1;i<=text.length;i++){set.call(e,text.slice(0,i));e.dispatchEvent(new W.Event("input",{bubbles:true}));await nap(ms)}}
+async function spot(q,pad=14){if(!q){sp.style.opacity=0;return}const b=box(await until(q));Object.assign(sp.style,{left:b.x-pad+"px",top:b.y-pad+"px",width:b.w+pad*2+"px",height:b.h+pad*2+"px",opacity:1})}
+</script>`;
+const p = await open({ flags: ["--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults,BlockInsecurePrivateNetworkRequests", ...(media ? ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] : []), ...(tour.camera ? [`--use-file-for-fake-video-capture=${path.resolve(ROOT, tour.camera)}`] : []), ...(tour.microphone ? [`--use-file-for-fake-audio-capture=${path.resolve(ROOT, tour.microphone)}`] : [])] });
+await p.cmd("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: tour.theme ?? "light" }] });
+await p.cmd("Fetch.enable", { patterns: [{ urlPattern: `${home.origin}/__tour`, requestStage: "Request" }, { urlPattern: `${home.origin}/*`, resourceType: "Document", requestStage: "Response" }] });
+p.on["Fetch.requestPaused"] = async (e) => {
+  if (new URL(e.request.url).pathname === "/__tour") return p.cmd("Fetch.fulfillRequest", { requestId: e.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "text/html" }], body: Buffer.from(page).toString("base64") });
+  if ((e.responseStatusCode ?? 0) >= 300 && e.responseStatusCode < 400) return p.cmd("Fetch.continueRequest", { requestId: e.requestId });
+  const b = await p.cmd("Fetch.getResponseBody", { requestId: e.requestId }); if (b.error) return p.cmd("Fetch.continueRequest", { requestId: e.requestId });
+  p.cmd("Fetch.fulfillRequest", { requestId: e.requestId, responseCode: e.responseStatusCode ?? 200, responseHeaders: (e.responseHeaders ?? []).filter((x) => !/^(x-frame-options|content-security-policy|content-encoding|content-length)$/i.test(x.name)), body: b.base64Encoded ? b.body : Buffer.from(b.body).toString("base64") });
+};
+await p.go(`${home.origin}/__tour`); const J = JSON.stringify, dir = `out/frames-${name}`, frames = [], marks = []; let t0 = 0, rolling = false; rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true }); mkdirSync("footage", { recursive: true });
+const load = async (url = tour.url) => { await p.js(`new Promise(r=>{f.onload=r;f.src=${J(new URL(url, home).href)}})`); await wait(400); };
+p.on["Page.screencastFrame"] = (e) => { p.cmd("Page.screencastFrameAck", { sessionId: e.sessionId }); if (!rolling) return; const n = `${String(frames.length).padStart(5, "0")}.jpg`; writeFileSync(`${dir}/${n}`, Buffer.from(e.data, "base64")); frames.push([n, e.metadata.timestamp]); };
+const T = { load, wait, js: (code) => p.js(`(async()=>{const w=f.contentWindow,d=f.contentDocument;return(${code})})()`), until: (q, ms) => p.js(`until(${J(q)},${ms ?? 15000}).then(()=>1)`), click: (q, ms) => p.js(`click(${J(q)},${ms ?? 850})`), move: (q, ms) => p.js(`moveTo(${J(q)},${ms ?? 850}).then(()=>1)`), type: (q, text, ms) => p.js(`type(${J(q)},${J(text)},${ms ?? 55})`), spot: (q) => p.js(`spot(${J(q ?? null)})`),
+  scroll: (y, ms = 1200) => p.js(`new Promise(r=>{const w=f.contentWindow,a=w.scrollY,t=performance.now(),g=n=>{const k=Math.min(1,(n-t)/${ms}),e=k*k*(3-2*k);w.scrollTo(0,a+(${y}-a)*e);k<1?requestAnimationFrame(g):r()};requestAnimationFrame(g)})`),
+  mark: (what) => { const at = Date.now() / 1000 - t0; marks.push([+at.toFixed(2), what]); console.log(at.toFixed(2).padStart(7), what); },
+  start: async () => { await p.cmd("Page.startScreencast", { format: "jpeg", quality: 92, maxWidth: 1920, maxHeight: 1080 }); await wait(200); t0 = Date.now() / 1000; rolling = true; await p.js("c.style.outline='0 solid #fff';1"); } };
+let failed; try { await load(); if (!tour.manualStart) await T.start(); await tour.run(T); } catch (e) { failed = e; }
+const end = Date.now() / 1000; await p.close(); if (!frames.length) { console.error(failed?.message ?? "nothing was recorded"); process.exit(1); }
+writeFileSync(`${dir}/list.txt`, frames.map(([n, t], i) => `file '${n}'\nduration ${Math.max(0.001, (frames[i + 1]?.[1] ?? end) - (i ? t : t0)).toFixed(4)}`).join("\n") + `\nfile '${frames.at(-1)[0]}'`);
+run(["-f", "concat", "-safe", "0", "-i", `${dir}/list.txt`, "-vf", `crop=${W}:${H}:0:0,fps=30`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "15", "-pix_fmt", "yuv420p", `footage/${name}.mp4`]); rmSync(dir, { recursive: true, force: true }); writeFileSync(`footage/${name}.json`, JSON.stringify(marks, null, 1));
+console.log(`footage/${name}.mp4  ${(end - t0).toFixed(1)} s, ${W}x${H}`); if (failed) { console.error("the tour stopped early:", failed.message); process.exit(1); }
