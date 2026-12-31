@@ -8,4 +8,4 @@ Makes narrated whiteboard demo videos for hackathons: a real hand draws the stor
 
 **Needs:** Node 22+, ffmpeg, Chrome or Edge, and for a generated voice a Gemini API key (`GEMINI_API_KEY` in the project's `.env`).
 
-Credits for the art, hand, music and font: `LICENSES.md`.
+**Licence:** the code and instructions are MIT (`LICENSE`). The art, hand photo, music and font keep their own licences, and the music must be credited: see `LICENSES.md`.
